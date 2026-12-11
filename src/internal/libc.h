@@ -51,6 +51,9 @@ extern hidden size_t __sysinfo;
 extern char *__progname, *__progname_full;
 
 extern hidden const char __libc_version[];
+extern hidden const char __musl_version[];
+extern hidden const char __dmusl_version[];
+extern hidden const char __dmusl_license[];
 
 hidden void __synccall(void (*)(void *), void *);
 hidden int __setxid(int, int, int, int);

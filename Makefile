@@ -163,8 +163,25 @@ obj/include/bits/syscall.h: $(srcdir)/arch/$(ARCH)/bits/syscall.h.in
 	cp $< $@
 	sed -n -e s/__NR_/SYS_/p < $< >> $@
 
-obj/src/internal/version.h: $(wildcard $(srcdir)/VERSION $(srcdir)/.git)
-	printf '#define VERSION "%s"\n' "$$(cd $(srcdir); sh tools/version.sh)" > $@
+DMUSL_MIT_COMPONENTS = musl
+ifeq ($(MALLOC_DIR),mimalloc)
+DMUSL_MIT_COMPONENTS := $(DMUSL_MIT_COMPONENTS), mimalloc
+endif
+DMUSL_LICENSE = MIT ($(DMUSL_MIT_COMPONENTS))
+ifeq ($(WITH_MDNSRESPONDER),yes)
+DMUSL_LICENSE := $(DMUSL_LICENSE), BSD-3-Clause (mDNSResponder)
+endif
+ifeq ($(WITH_LIBXCRYPT),yes)
+DMUSL_LICENSE := $(DMUSL_LICENSE), LGPL-2.1-or-later (libxcrypt)
+endif
+
+obj/src/internal/version.h: $(wildcard $(srcdir)/MUSL_VERSION $(srcdir)/DMUSL_VERSION $(srcdir)/.git config.mak)
+	{ \
+		printf '#define MUSL_VERSION "%s"\n' "$$(tr -d '\r\n' < $(srcdir)/MUSL_VERSION)"; \
+		printf '#define DMUSL_VERSION "%s"\n' "$$(cd $(srcdir); sh tools/version.sh)"; \
+		printf '#define DMUSL_LICENSE "%s"\n' "$(DMUSL_LICENSE)"; \
+		printf '#define VERSION MUSL_VERSION\n'; \
+	} > $@
 
 obj/src/internal/version.o obj/src/internal/version.lo: obj/src/internal/version.h
 

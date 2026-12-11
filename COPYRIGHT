@@ -191,3 +191,33 @@ to be subject to copyright, resulting in confusion over whether it
 negated the permissions granted in the license. In the spirit of
 permissive licensing, and of not having licensing issues being an
 obstacle to adoption, that text has been removed.
+
+----------------------------------------------------------------------
+Third-party and optional components (dmusl):
+
+1. mimalloc (src/malloc/mimalloc/mimalloc-impl, enabled via
+   --with-malloc=mimalloc):
+   Copyright (c) 2018-2025 Microsoft Corporation, Daan Leijen.
+   Licensed under the MIT License; see
+   src/malloc/mimalloc/mimalloc-impl/LICENSE.
+
+2. mDNSResponder client library (mDNSResponder, enabled via
+   --with-mdnsresponder):
+   Copyright (c) 2003-2026 Apple Inc. All rights reserved.
+   Embed glue sources Copyright (c) 2026 Emily.
+   The embedded client library sources (mDNSShared/dns_sd.h,
+   dnssd_clientstub.[ch], dnssd_clientlib.c, dnssd_ipc.[ch],
+   dnssd_embed.c, dnssd_embed_compat.h, dnssd_embed_syms.h) are
+   licensed under the 3-Clause BSD License:
+
+   See mDNSResponder/LICENSE for the licensing of the rest of the
+   mDNSResponder repository (not linked into musl).
+
+3. libxcrypt (libxcrypt, enabled via --with-libxcrypt):
+   Licensed as a whole under the GNU Lesser General Public License,
+   version 2.1 or later (LGPL-2.1-or-later), with individual algorithm
+   implementations under 0-Clause BSD, 2-Clause BSD, 3-Clause BSD, and
+   Public Domain; see libxcrypt/COPYING.LIB and libxcrypt/LICENSING.
+   When built with --with-libxcrypt, the resulting libc.so and libc.a
+   binaries are subject to the terms of the LGPL-2.1-or-later in
+   addition to the permissive licenses above.

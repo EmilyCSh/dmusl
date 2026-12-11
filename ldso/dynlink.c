@@ -1888,9 +1888,14 @@ void __dls3(size_t *sp, size_t *auxv)
 			dprintf(2, "musl libc (" LDSO_ARCH ")\n"
 				"Version %s\n"
 				"Dynamic Program Loader\n"
-				"Usage: %s [options] [--] pathname%s\n",
+				"Usage: %s [options] [--] pathname%s\n"
+				"Musl version %s\n"
+				"DMusl version %s\n"
+				"License: %s\n",
 				__libc_version, ldname,
-				ldd_mode ? "" : " [args]");
+				ldd_mode ? "" : " [args]",
+				__musl_version, __dmusl_version,
+				__dmusl_license);
 			_exit(1);
 		}
 		fd = open(argv[0], O_RDONLY);
