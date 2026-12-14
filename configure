@@ -41,8 +41,8 @@ Optional packages:
   --with-malloc=...       choose malloc implementation [mimalloc]
   --with-libxcrypt        use libxcrypt for password hashing [enabled]
   --without-libxcrypt     use the built-in musl crypt implementation
-  --with-mdnsresponder    resolve names and provide the DNS-SD API through the
-                          mDNSResponder daemon [enabled]
+  --with-mdnsresponder    resolve names through the mDNSResponder daemon
+                          [enabled]
   --without-mdnsresponder use only the built-in DNS resolver
   --with-mdnsresponder-socket=PATH
                           mDNSResponder daemon socket [/var/run/mdnsd]

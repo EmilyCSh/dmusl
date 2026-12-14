@@ -17,7 +17,7 @@ While upstream musl optimizes aggressively for minimal size and embedded environ
 - **No artificial maximum pthread stack cap**: removes musl's hard upper limit on pthread stack sizes.
 
 ### Networking & Local Service Discovery
-- **Embedded `mDNSResponder` client & DNS-SD** (`--with-mdnsresponder`, enabled by default):
+- **Embedded `mDNSResponder` resolver** (`--with-mdnsresponder`, enabled by default):
   - Routes name resolution (`getaddrinfo`, `res_send`, etc.) through the `mdnsd` daemon (supporting `.local` mDNS and unicast DNS) with automatic fallback to musl's built-in resolver when the daemon is not running.
   - The daemon socket path defaults to `/var/run/mdnsd` and can be customized with `--with-mdnsresponder-socket=PATH`.
   - Can be disabled with `--without-mdnsresponder`.

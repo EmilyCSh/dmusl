@@ -96,10 +96,12 @@ ifeq ($(WITH_FTS),no)
 ALL_INCLUDES := $(filter-out include/fts.h,$(ALL_INCLUDES))
 endif
 
+ifeq ($(WITH_LIBXCRYPT),yes)
+BASE_SRCS := $(filter-out $(srcdir)/src/crypt/%,$(BASE_SRCS))
+endif
+
 ifeq ($(WITH_MDNSRESPONDER),yes)
 BASE_SRCS := $(filter-out $(srcdir)/src/dnssd/dnssd_stub.c,$(BASE_SRCS))
-ALL_INCLUDES := $(sort $(ALL_INCLUDES) include/dns_sd.h)
-EMPTY_LIB_NAMES += dns_sd
 
 MDNSRESPONDER_BUILD = obj/mDNSResponder
 DNSSD_EMBED_OBJ = $(MDNSRESPONDER_BUILD)/libdns_sd_embed.o
@@ -112,16 +114,13 @@ DNSSD_EMBED_CFLAGS = -nostdinc \
 	-isystem $(abspath obj/include) \
 	-isystem $(abspath $(srcdir)/include) \
 	$(CPPFLAGS) $(CFLAGS_AUTO) $(CFLAGS)
-
-obj/src/dnssd/dnssd_lookup.o obj/src/dnssd/dnssd_lookup.lo: CFLAGS_ALL += -I$(MDNSRESPONDER_BUILD) -I$(MDNSRESPONDER_SRC)/mDNSShared
-obj/src/dnssd/dnssd_lookup.o obj/src/dnssd/dnssd_lookup.lo: $(MDNSRESPONDER_BUILD)/dns_sd_embed.h $(srcdir)/src/network/lookup.h
 else
 BASE_SRCS := $(filter-out $(srcdir)/src/dnssd/dnssd_lookup.c,$(BASE_SRCS))
 endif
 
 ifeq ($(WITH_LIBXCRYPT),yes)
-AOBJS := $(filter-out obj/src/crypt/crypt.o obj/src/crypt/crypt_r.o obj/src/crypt/encrypt.o obj/src/crypt/setkey.o obj/src/crypt/crypt.lo obj/src/crypt/crypt_r.lo obj/src/crypt/encrypt.lo obj/src/crypt/setkey.lo,$(AOBJS)) obj/libxcrypt/libxcrypt.o
-LOBJS := $(filter-out obj/src/crypt/crypt.lo obj/src/crypt/crypt_r.lo obj/src/crypt/encrypt.lo obj/src/crypt/setkey.lo,$(LOBJS)) obj/libxcrypt/libxcrypt.o
+AOBJS := $(AOBJS) obj/libxcrypt/libxcrypt.o
+LOBJS := $(LOBJS) obj/libxcrypt/libxcrypt.o
 
 LIBXCRYPT_SRC = $(srcdir)/libxcrypt
 LIBXCRYPT_BUILD = obj/libxcrypt
@@ -265,20 +264,45 @@ obj/%.lo: $(srcdir)/%.c $(GENH) $(IMPH) $(CONFIG_DEP)
 	$(CC_CMD)
 
 ifeq ($(WITH_MDNSRESPONDER),yes)
+DNSSD_NM = $(shell $(CC) -print-prog-name=nm)
+DNSSD_OBJCOPY = $(shell $(CC) -print-prog-name=objcopy)
+DNSSD_INTERNAL_SYMBOLS = \
+	__DNSServiceCreateConnection __DNSServiceQueryRecord \
+	__DNSServiceRefSockFD __DNSServiceProcessResult __DNSServiceRefDeallocate
+DNSSD_LOCALIZE = \
+	$(DNSSD_NM) -g --defined-only $@ | awk -v keep='$(DNSSD_INTERNAL_SYMBOLS)' 'BEGIN { n=split(keep, names, " "); for (i=1; i<=n; i++) keep_name[names[i]]=1 } NF && !keep_name[$$NF] { print $$NF }' > $@.symbols && \
+	$(DNSSD_OBJCOPY) --localize-symbols=$@.symbols $@ && \
+	rm -f $@.symbols
+
+obj/src/dnssd/dnssd_lookup.o obj/src/dnssd/dnssd_lookup.lo: CFLAGS_ALL += -I$(MDNSRESPONDER_BUILD) -I$(MDNSRESPONDER_SRC)/mDNSShared
+obj/src/dnssd/dnssd_lookup.o obj/src/dnssd/dnssd_lookup.lo: $(MDNSRESPONDER_BUILD)/dns_sd_embed.h $(srcdir)/src/network/lookup.h
+
 $(DNSSD_EMBED_OBJ): $(GENH) $(CONFIG_DEP) $(wildcard $(MDNSRESPONDER_SRC)/mDNSShared/*.[ch] $(MDNSRESPONDER_SRC)/mDNSPosix/Makefile)
 	$(MAKE) -C $(abspath $(MDNSRESPONDER_SRC))/mDNSPosix os=linux embed \
 		CC="$(CC)" AR="$(AR)" \
-		NM="$(shell $(CC) -print-prog-name=nm)" \
-		OBJCOPY="$(shell $(CC) -print-prog-name=objcopy)" \
+		NM="$(DNSSD_NM)" \
+		OBJCOPY="$(DNSSD_OBJCOPY)" \
 		CFLAGS="$(DNSSD_EMBED_CFLAGS)" \
 		UDS_SERVERPATH="$(MDNSRESPONDER_SOCKET)" \
 		OBJDIR="$(abspath $(MDNSRESPONDER_BUILD))" \
 		BUILDDIR="$(abspath $(MDNSRESPONDER_BUILD))"
+	$(DNSSD_LOCALIZE)
 
 $(MDNSRESPONDER_BUILD)/dns_sd_embed.h: $(DNSSD_EMBED_OBJ)
 endif
 
 ifeq ($(WITH_LIBXCRYPT),yes)
+LIBXCRYPT_NM = $(shell $(CC) -print-prog-name=nm)
+LIBXCRYPT_OBJCOPY = $(shell $(CC) -print-prog-name=objcopy)
+LIBXCRYPT_GLOBAL_SYMBOLS = \
+	crypt crypt_r crypt_rn crypt_ra \
+	crypt_gensalt crypt_gensalt_rn crypt_gensalt_ra \
+	crypt_checksalt crypt_preferred_method \
+	encrypt encrypt_r setkey setkey_r fcrypt
+LIBXCRYPT_LOCALIZE = \
+	$(LIBXCRYPT_NM) -g --defined-only $@ | awk -v keep='$(LIBXCRYPT_GLOBAL_SYMBOLS)' 'BEGIN { n=split(keep, names, " "); for (i=1; i<=n; i++) keep_name[names[i]]=1 } NF && !keep_name[$$NF] { print $$NF }' > $@.symbols && \
+	$(LIBXCRYPT_OBJCOPY) --localize-symbols=$@.symbols $@ && \
+	rm -f $@.symbols
 
 obj/libxcrypt/build.stamp: $(GENH) $(CONFIG_DEP) $(LIBXCRYPT_SRC)/configure.ac $(LIBXCRYPT_SRC)/Makefile.am $(wildcard $(LIBXCRYPT_SRC)/lib/*.c)
 	cd $(LIBXCRYPT_SRC) && autoreconf -fi
@@ -290,6 +314,7 @@ obj/libxcrypt/build.stamp: $(GENH) $(CONFIG_DEP) $(LIBXCRYPT_SRC)/configure.ac $
 
 obj/libxcrypt/libxcrypt.o: $(LIBXCRYPT_BUILD)/build.stamp
 	$(CC) -r -o $@ $(LIBXCRYPT_BUILD)/lib/.libs/libcrypt_la-*.o
+	$(LIBXCRYPT_LOCALIZE)
 endif
 
 lib/libc.so: $(LOBJS) $(LDSO_OBJS)
@@ -348,11 +373,6 @@ $(DESTDIR)$(includedir)/crypt.h: obj/include/crypt.h
 	$(INSTALL) -D -m 644 $< $@
 else
 $(DESTDIR)$(includedir)/crypt.h: $(srcdir)/include/crypt.h
-	$(INSTALL) -D -m 644 $< $@
-endif
-
-ifeq ($(WITH_MDNSRESPONDER),yes)
-$(DESTDIR)$(includedir)/dns_sd.h: $(MDNSRESPONDER_SRC)/mDNSShared/dns_sd.h
 	$(INSTALL) -D -m 644 $< $@
 endif
 
