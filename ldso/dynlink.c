@@ -1068,7 +1068,7 @@ static struct dso *load_library(const char *name, struct dso *needed_by)
 	/* Catch and block attempts to reload the implementation itself */
 	if (name[0]=='l' && name[1]=='i' && name[2]=='b') {
 		static const char reserved[] =
-			"c.pthread.rt.m.dl.util.xnet.";
+			"c.pthread.rt.m.dl.util.xnet.resolv.";
 		const char *rp, *next;
 		for (rp=reserved; *rp; rp=next) {
 			next = strchr(rp, '.') + 1;
@@ -1079,8 +1079,8 @@ static struct dso *load_library(const char *name, struct dso *needed_by)
 			if (ldd_mode) {
 				/* Track which names have been resolved
 				 * and only report each one once. */
-				static unsigned reported;
-				unsigned mask = 1U<<(rp-reserved);
+				static uint64_t reported;
+				uint64_t mask = 1ULL<<(rp-reserved);
 				if (!(reported & mask)) {
 					reported |= mask;
 					dprintf(1, "\t%s => %s (%p)\n",
@@ -1220,8 +1220,17 @@ static struct dso *load_library(const char *name, struct dso *needed_by)
 	p->name = p->buf;
 	p->runtime_loaded = runtime;
 	strcpy(p->name, pathname);
-	/* Add a shortname only if name arg was not an explicit pathname. */
-	if (pathname != name) p->shortname = strrchr(p->name, '/')+1;
+	/* Add a shortname if name arg was not an explicit pathname, or from
+	 * DT_SONAME when explicitly loaded so subsequent DT_NEEDED lookups
+	 * can resolve already-loaded libraries by SONAME (glibc behavior). */
+	if (pathname != name) {
+		p->shortname = strrchr(p->name, '/')+1;
+	} else {
+		size_t dyn[DYN_CNT];
+		decode_vec(p->dynv, dyn, DYN_CNT);
+		if (dyn[0] & (1<<DT_SONAME))
+			p->shortname = p->strings + dyn[DT_SONAME];
+	}
 	if (p->tls.image) {
 		p->tls_id = ++tls_cnt;
 		tls_align = MAXP2(tls_align, p->tls.align);
