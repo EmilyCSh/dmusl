@@ -10,9 +10,10 @@ int pthread_getschedparam(pthread_t t, int *restrict policy, struct sched_param 
 	if (!t->tid) {
 		r = ESRCH;
 	} else {
-		r = -__syscall(SYS_sched_getparam, t->tid, param);
+		pid_t tid = t == __pthread_self() ? 0 : t->tid;
+		r = -__syscall(SYS_sched_getparam, tid, param);
 		if (!r) {
-			*policy = __syscall(SYS_sched_getscheduler, t->tid);
+			*policy = __syscall(SYS_sched_getscheduler, tid);
 		}
 	}
 	UNLOCK(t->killlock);
