@@ -23,6 +23,16 @@ WITH_FTS = yes
 WITH_MDNSRESPONDER = no
 MDNSRESPONDER_SRC = $(srcdir)/mDNSResponder
 MDNSRESPONDER_SOCKET = /var/run/mdnsd
+WITH_GCOMPAT = no
+GCOMPAT_SRC = $(srcdir)/gcompat
+LIBUCONTEXT_SRC = $(srcdir)/libucontext
+GCOMPAT_SOVERSION = 0
+GCOMPAT_LIB_NAME = libgcompat.so.$(GCOMPAT_SOVERSION)
+GCOMPAT_LIB_PATH = $(syslibdir)/$(GCOMPAT_LIB_NAME)
+GCOMPAT_LOADER_NAME =
+GCOMPAT_LOADER_PATH =
+LIBUCONTEXT_ARCH =
+PIC_DEFAULT = yes
 SRC_DIRS = $(addprefix $(srcdir)/,src/* src/malloc/$(MALLOC_DIR) crt ldso $(COMPAT_SRC_DIRS))
 BASE_GLOBS = $(addsuffix /*.c,$(SRC_DIRS))
 ARCH_GLOBS = $(addsuffix /$(ARCH)/*.[csS],$(SRC_DIRS))
@@ -138,6 +148,28 @@ LIBXCRYPT_CONFIGURE = \
 	--enable-obsolete-api=musl --disable-failure-tokens
 endif
 
+ifeq ($(WITH_GCOMPAT),yes)
+GCOMPAT_SRCS = $(sort $(wildcard $(GCOMPAT_SRC)/libgcompat/*.c))
+GCOMPAT_SRCS := $(filter-out $(GCOMPAT_SRC)/libgcompat/ucontext.c,$(GCOMPAT_SRCS))
+ifeq ($(WITH_ERROR),yes)
+GCOMPAT_SRCS := $(filter-out $(GCOMPAT_SRC)/libgcompat/error.c,$(GCOMPAT_SRCS))
+endif
+GCOMPAT_OBJS = $(patsubst $(GCOMPAT_SRC)/libgcompat/%.c,obj/gcompat/%.o,$(GCOMPAT_SRCS))
+
+LIBUCONTEXT_C_SRCS = $(sort $(wildcard $(LIBUCONTEXT_SRC)/arch/$(LIBUCONTEXT_ARCH)/*.c))
+LIBUCONTEXT_S_SRCS = $(sort $(wildcard $(LIBUCONTEXT_SRC)/arch/$(LIBUCONTEXT_ARCH)/*.S))
+LIBUCONTEXT_OBJS = \
+	$(patsubst $(LIBUCONTEXT_SRC)/arch/$(LIBUCONTEXT_ARCH)/%.c,obj/libucontext/%.o,$(LIBUCONTEXT_C_SRCS)) \
+	$(patsubst $(LIBUCONTEXT_SRC)/arch/$(LIBUCONTEXT_ARCH)/%.S,obj/libucontext/%.o,$(LIBUCONTEXT_S_SRCS))
+
+GCOMPAT_LOADER_OBJ = obj/gcompat/loader.o
+GCOMPAT_LIB = lib/$(GCOMPAT_LIB_NAME)
+GCOMPAT_LOADER = lib/$(GCOMPAT_LOADER_NAME)
+GCOMPAT_ARTIFACTS = $(GCOMPAT_LIB) $(GCOMPAT_LOADER)
+GCOMPAT_OBJ_DIRS = obj/gcompat obj/libucontext
+GCOMPAT_INSTALL_TARGETS = $(DESTDIR)$(GCOMPAT_LIB_PATH) $(DESTDIR)$(GCOMPAT_LOADER_PATH)
+endif
+
 ifeq ($(ARCH),)
 
 all:
@@ -146,9 +178,9 @@ all:
 
 else
 
-all: $(ALL_LIBS) $(ALL_TOOLS)
+all: $(ALL_LIBS) $(ALL_TOOLS) $(GCOMPAT_ARTIFACTS)
 
-OBJ_DIRS = $(sort $(patsubst %/,%,$(dir $(ALL_LIBS) $(ALL_TOOLS) $(ALL_OBJS) $(GENH) $(GENH_INT))) obj/include)
+OBJ_DIRS = $(sort $(patsubst %/,%,$(dir $(ALL_LIBS) $(ALL_TOOLS) $(ALL_OBJS) $(GENH) $(GENH_INT))) obj/include $(GCOMPAT_OBJ_DIRS))
 
 $(ALL_LIBS) $(ALL_TOOLS) $(ALL_OBJS) $(ALL_OBJS:%.o=%.lo) $(GENH) $(GENH_INT): | $(OBJ_DIRS)
 
@@ -317,6 +349,56 @@ obj/libxcrypt/libxcrypt.o: $(LIBXCRYPT_BUILD)/build.stamp
 	$(LIBXCRYPT_LOCALIZE)
 endif
 
+ifeq ($(WITH_GCOMPAT),yes)
+GCOMPAT_INC = \
+	-nostdinc \
+	-isystem $(abspath $(srcdir)/arch/$(ARCH)) \
+	-isystem $(abspath $(srcdir)/arch/generic) \
+	-isystem $(abspath obj/include) \
+	-isystem $(abspath $(srcdir)/include) \
+	-isystem $(shell $(CC) -print-file-name=include)
+
+GCOMPAT_CFLAGS = $(GCOMPAT_INC) -Os -pipe $(CPPFLAGS) $(CFLAGS) \
+	-std=c99 -D_BSD_SOURCE -fPIC \
+	-I$(GCOMPAT_SRC)/libgcompat \
+	-DLIBGCOMPAT='"$(GCOMPAT_LIB_PATH)"' \
+	-DLINKER='"$(LDSO_PATHNAME)"' \
+	-DLOADER='"$(GCOMPAT_LOADER_NAME)"' \
+	-Wno-frame-address -Wno-unused-parameter
+
+LIBUCONTEXT_CFLAGS = $(GCOMPAT_INC) -Os -pipe $(CPPFLAGS) $(CFLAGS) \
+	-std=gnu99 -D_DEFAULT_SOURCE -DEXPORT_UNPREFIXED -fPIC -DPIC \
+	-I$(LIBUCONTEXT_SRC)/include \
+	-I$(LIBUCONTEXT_SRC)/arch/$(LIBUCONTEXT_ARCH) \
+	-I$(LIBUCONTEXT_SRC)/arch/$(LIBUCONTEXT_ARCH)/include \
+	-I$(LIBUCONTEXT_SRC)/arch/common \
+	-I$(LIBUCONTEXT_SRC)/arch/common/include
+
+LIBUCONTEXT_ASFLAGS = $(LIBUCONTEXT_CFLAGS) -Wa,--noexecstack
+
+obj/gcompat/%.o: $(GCOMPAT_SRC)/libgcompat/%.c $(GENH) $(CONFIG_DEP) $(wildcard $(GCOMPAT_SRC)/libgcompat/*.h) | obj/gcompat
+	$(CC) $(GCOMPAT_CFLAGS) -c -o $@ $<
+
+obj/libucontext/%.o: $(LIBUCONTEXT_SRC)/arch/$(LIBUCONTEXT_ARCH)/%.c $(GENH) $(CONFIG_DEP) | obj/libucontext
+	$(CC) $(LIBUCONTEXT_CFLAGS) -c -o $@ $<
+
+obj/libucontext/%.o: $(LIBUCONTEXT_SRC)/arch/$(LIBUCONTEXT_ARCH)/%.S $(GENH) $(CONFIG_DEP) | obj/libucontext
+	$(CC) $(LIBUCONTEXT_ASFLAGS) -c -o $@ $<
+
+$(GCOMPAT_LOADER_OBJ): $(GCOMPAT_SRC)/loader/loader.c $(GENH) $(CONFIG_DEP) | obj/gcompat
+	$(CC) $(GCOMPAT_CFLAGS) $(CFLAGS_NOSSP) -ffreestanding -fno-builtin -fvisibility=hidden -c -o $@ $<
+
+$(GCOMPAT_LIB): $(GCOMPAT_OBJS) $(LIBUCONTEXT_OBJS) lib/libc.so lib/crti.o lib/crtn.o
+	$(CC) $(CFLAGS) $(LDFLAGS) -nostdlib -shared \
+		-Wl,-soname,$(GCOMPAT_LIB_NAME) -Wl,-z,noexecstack \
+		-o $@ lib/crti.o $(GCOMPAT_OBJS) $(LIBUCONTEXT_OBJS) -Llib -lc $(LIBCC) lib/crtn.o
+
+$(GCOMPAT_LOADER): $(GCOMPAT_LOADER_OBJ)
+	$(CC) $(CFLAGS) $(LDFLAGS) -nostdlib -shared \
+		-Wl,-e,_start -Wl,-Bsymbolic -Wl,-z,noexecstack \
+		-o $@ $(GCOMPAT_LOADER_OBJ)
+endif
+
 lib/libc.so: $(LOBJS) $(LDSO_OBJS)
 	$(CC) $(CFLAGS_ALL) $(LDFLAGS_ALL) -nostdlib -shared \
 	-Wl,-e,_dlstart -o $@ $(LOBJS) $(LDSO_OBJS) $(LIBCC)
@@ -382,7 +464,15 @@ $(DESTDIR)$(includedir)/%: $(srcdir)/include/%
 $(DESTDIR)$(LDSO_PATHNAME): $(DESTDIR)$(libdir)/libc.so
 	$(INSTALL) -D -l $(libdir)/libc.so $@ || true
 
-install-libs: $(ALL_LIBS:lib/%=$(DESTDIR)$(libdir)/%) $(if $(SHARED_LIBS),$(DESTDIR)$(LDSO_PATHNAME),)
+ifeq ($(WITH_GCOMPAT),yes)
+$(DESTDIR)$(GCOMPAT_LIB_PATH): $(GCOMPAT_LIB)
+	$(INSTALL) -D -m 755 $< $@
+
+$(DESTDIR)$(GCOMPAT_LOADER_PATH): $(GCOMPAT_LOADER)
+	$(INSTALL) -D -m 755 $< $@
+endif
+
+install-libs: $(ALL_LIBS:lib/%=$(DESTDIR)$(libdir)/%) $(if $(SHARED_LIBS),$(DESTDIR)$(LDSO_PATHNAME),) $(GCOMPAT_INSTALL_TARGETS)
 
 install-headers: $(ALL_INCLUDES:include/%=$(DESTDIR)$(includedir)/%)
 

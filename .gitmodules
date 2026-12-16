@@ -11,3 +11,10 @@
 	path = mDNSResponder
 	url = https://github.com/EmilyCSh/mDNSResponder
 	branch = master
+[submodule "gcompat"]
+	path = gcompat
+	url = https://github.com/EmilyCSh/gcompat.git
+	branch = master
+[submodule "libucontext"]
+	path = libucontext
+	url = https://github.com/kaniini/libucontext.git

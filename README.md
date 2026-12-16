@@ -33,6 +33,10 @@ While upstream musl optimizes aggressively for minimal size and embedded environ
 - **BSD random API (`<stdlib.h>`)**: `arc4random()`, `arc4random_buf()`, `arc4random_uniform()`, plus zero-byte read handling in `getentropy()`.
 - **C23 (`<string.h>`)**: `memset_explicit()`.
 
+### glibc Binary Compatibility Overlay (`gcompat`)
+- **`gcompat` overlay (`--with-gcompat`, enabled by default on supported architectures when both shared and static libraries are enabled)**:
+  - Builds `libgcompat.so.0` and the `-static-pie` glibc ELF interpreter stub (`ld-linux-x86-64.so.2`, `ld-linux-aarch64.so.1`, etc.)
+  - Supported architectures: `x86_64`, `i386`, `aarch64`, `arm`, `powerpc`, `powerpc64`.
 ---
 
 ## Licensing
@@ -45,6 +49,8 @@ Because DMusl integrates optional third-party components, the effective license 
 | **mimalloc** (`src/malloc/mimalloc/mimalloc-impl`) | `--with-malloc=mimalloc` *(default)* | **MIT** |
 | **mDNSResponder client** (`mDNSResponder`, `embed` target) | `--with-mdnsresponder` *(default)* | **BSD-3-Clause** *(no Apache-2.0 files are linked)* |
 | **libxcrypt** (`libxcrypt`) | `--with-libxcrypt` *(default)* | **LGPL-2.1-or-later** *(+ BSD/0BSD/PD algorithms)* |
+| **gcompat** (`gcompat`, separate overlay) | `--with-gcompat` *(default)* | **NCSA** *(not linked into `libc`)* |
+| **libucontext** (`libucontext`, embedded in `libgcompat.so.0`) | `--with-gcompat` *(default)* | **ISC** *(not linked into `libc`)* |
 | **libc-test** (`libc-test`) | test suite only (never linked) | **MIT** *(+ BSD/GPL math tests)* |
 
 ### Static vs. Dynamic Linking Considerations
@@ -107,6 +113,8 @@ make install
 | `--with-libxcrypt` / `--without-libxcrypt` | enabled | Use `libxcrypt` vs. musl's built-in `crypt()` |
 | `--with-mdnsresponder` / `--without-mdnsresponder` | enabled | Embed `mDNSResponder` client and DNS-SD resolver |
 | `--with-mdnsresponder-socket=PATH` | `/var/run/mdnsd` | Unix socket path for `mdnsd` |
+| `--with-gcompat` / `--without-gcompat` | enabled | Build `libgcompat.so.0` (with embedded `libucontext`) and glibc ELF loader stub |
+| `--with-gcompat-loader-path=PATH` | auto (`/lib64/...` on `x86_64`/`powerpc64`, `/lib/...` elsewhere) | Install path for the glibc ELF interpreter stub |
 | `--enable-error` / `--disable-error` | enabled | Include GNU `<error.h>` functions |
 | `--enable-fts` / `--disable-fts` | enabled | Include BSD `<fts.h>` functions |
 | `--disable-shared` / `--disable-static` | both enabled | Toggle `libc.so` or `libc.a` |

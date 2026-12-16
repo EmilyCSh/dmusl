@@ -46,6 +46,11 @@ Optional packages:
   --without-mdnsresponder use only the built-in DNS resolver
   --with-mdnsresponder-socket=PATH
                           mDNSResponder daemon socket [/var/run/mdnsd]
+  --with-gcompat          build gcompat glibc overlay with embedded libucontext
+                          [enabled]
+  --without-gcompat       do not build gcompat glibc overlay
+  --with-gcompat-loader-path=PATH
+                          install path for the glibc ELF interpreter stub [auto]
 
 Some influential environment variables:
   CC                      C compiler command [detected]
@@ -155,6 +160,8 @@ malloc_dir=mimalloc
 libxcrypt=yes
 mdnsresponder=yes
 mdnsresponder_socket=/var/run/mdnsd
+gcompat=auto
+gcompat_loader_path=
 error=yes
 fts=yes
 
@@ -192,6 +199,9 @@ case "$arg" in
 --with-mdnsresponder) mdnsresponder=yes ;;
 --without-mdnsresponder) mdnsresponder=no ;;
 --with-mdnsresponder-socket=*) mdnsresponder_socket=${arg#*=} ;;
+--with-gcompat) gcompat=yes ;;
+--without-gcompat) gcompat=no ;;
+--with-gcompat-loader-path=*) gcompat_loader_path=${arg#*=} ;;
 --enable-error|--enable-error=yes) error=yes ;;
 --disable-error|--enable-error=no) error=no ;;
 --enable-fts|--enable-fts=yes) fts=yes ;;
@@ -813,6 +823,74 @@ if trycppif "__FAST_MATH__" \
 fail "$0: error: compiler has broken floating point; check CFLAGS"
 fi
 
+#
+# Configure gcompat glibc compatibility overlay
+#
+gcompat_loader_name=
+gcompat_loader_dir=lib
+libucontext_arch=
+case "$ARCH" in
+x86_64)
+  gcompat_loader_name=ld-linux-x86-64.so.2
+  gcompat_loader_dir=lib64
+  libucontext_arch=x86_64
+  ;;
+i386)
+  gcompat_loader_name=ld-linux.so.2
+  libucontext_arch=x86
+  ;;
+aarch64)
+  gcompat_loader_name=ld-linux-aarch64.so.1
+  libucontext_arch=aarch64
+  ;;
+arm)
+  case "$SUBARCH" in
+  *hf*) gcompat_loader_name=ld-linux-armhf.so.3 ;;
+  *)    gcompat_loader_name=ld-linux.so.3 ;;
+  esac
+  libucontext_arch=arm
+  ;;
+powerpc)
+  gcompat_loader_name=ld.so.1
+  libucontext_arch=ppc
+  ;;
+powerpc64)
+  gcompat_loader_name=ld64.so.2
+  gcompat_loader_dir=lib64
+  libucontext_arch=ppc64
+  ;;
+esac
+
+if test "x$gcompat" = xyes ; then
+  test -n "$gcompat_loader_name" \
+    || fail "$0: error: gcompat is not supported on architecture '$ARCH'"
+  test "x$shared" != xno && test "x$static" != xno \
+    || fail "$0: error: gcompat requires both shared and static libraries"
+elif test "x$gcompat" = xauto ; then
+  if test -n "$gcompat_loader_name" && test "x$shared" != xno && test "x$static" != xno ; then
+    gcompat=yes
+  else
+    gcompat=no
+  fi
+fi
+
+if test "x$gcompat" = xyes ; then
+  if test -z "$gcompat_loader_path" ; then
+    if test "$gcompat_loader_dir" = lib64 ; then
+      case "$syslibdir" in
+      */lib) gcompat_loader_path="${syslibdir%/lib}/lib64/$gcompat_loader_name" ;;
+      *)     gcompat_loader_path="$syslibdir/$gcompat_loader_name" ;;
+      esac
+    else
+      gcompat_loader_path="$syslibdir/$gcompat_loader_name"
+    fi
+  fi
+else
+  gcompat_loader_name=
+  gcompat_loader_path=
+  libucontext_arch=
+fi
+
 printf "creating config.mak... "
 
 cmdline=$(quote "$0")
@@ -859,6 +937,11 @@ WITH_FTS = $fts
 WITH_LIBXCRYPT = $libxcrypt
 WITH_MDNSRESPONDER = $mdnsresponder
 MDNSRESPONDER_SOCKET = $mdnsresponder_socket
+WITH_GCOMPAT = $gcompat
+GCOMPAT_LOADER_NAME = $gcompat_loader_name
+GCOMPAT_LOADER_PATH = $gcompat_loader_path
+LIBUCONTEXT_ARCH = $libucontext_arch
+PIC_DEFAULT = $pic_default
 EOF
 test "x$static" = xno && echo "STATIC_LIBS ="
 test "x$shared" = xno && echo "SHARED_LIBS ="
