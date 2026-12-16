@@ -28,18 +28,28 @@ int clone(int (*func)(void *), void *stack, int flags, void *arg, ...)
 	pid_t *ptid = 0, *ctid = 0;
 	void  *tls = 0;
 
-	/* Flags that produce an invalid thread/TLS state are disallowed. */
-	int badflags = CLONE_THREAD | CLONE_SETTLS | CLONE_CHILD_CLEARTID;
+	/* Flags that produce an invalid thread/TLS state are disallowed.
+	 * CLONE_SETTLS is permitted with CLONE_VM since the child bypasses
+	 * clone_start() and runs in a raw vfork-like execution context. */
+	int badflags = CLONE_THREAD | CLONE_CHILD_CLEARTID;
+	if (!(flags & CLONE_VM)) {
+		badflags |= CLONE_SETTLS;
+	}
 
 	if ((flags & badflags) || !stack)
 		return __syscall_ret(-EINVAL);
 
 	va_start(ap, arg);
-	if (flags & (CLONE_PIDFD | CLONE_PARENT_SETTID | CLONE_CHILD_SETTID))
-	 	ptid = va_arg(ap, pid_t *);
-	if (flags & CLONE_CHILD_SETTID) {
-		tls = va_arg(ap, void *);
-		ctid = va_arg(ap, pid_t *);
+	if (flags & (CLONE_PIDFD | CLONE_PARENT_SETTID | CLONE_SETTLS | CLONE_CHILD_SETTID)) {
+		ptid = va_arg(ap, pid_t *);
+
+		if (flags & (CLONE_SETTLS | CLONE_CHILD_SETTID)) {
+			tls = va_arg(ap, void *);
+		}
+
+		if (flags & CLONE_CHILD_SETTID) {
+			ctid = va_arg(ap, pid_t *);
+		}
 	}
 	va_end(ap);
 
