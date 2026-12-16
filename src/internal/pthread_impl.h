@@ -22,8 +22,17 @@ struct pthread {
 	struct pthread *self;
 #ifndef TLS_ABOVE_TP
 	uintptr_t *dtv;
+	/* Upstream musl placed the non-ABI prev/next list pointers in this
+	 * 2-pointer gap between dtv and sysinfo purely as padding to keep
+	 * sysinfo (0x20) and canary (0x28) at their fixed ABI
+	 * offsets. Keeping this exact 2-pointer gap preserves the musl ABI
+	 * byte-for-byte while storing self at 0x10 to match glibc's
+	 * tcbhead_t.self for glibc binaries running under gcompat
+	 *(e.g. Qt 6 inlined pthread_self()).
+	 * This ensures compatibility with glibc's expectations for the TCB layout. */
+	struct pthread *self_tcb;
+	uintptr_t _tcb_pad;
 #endif
-	struct pthread *prev, *next; /* non-ABI */
 	uintptr_t sysinfo;
 #ifndef TLS_ABOVE_TP
 #ifdef CANARY_PAD
@@ -33,6 +42,7 @@ struct pthread {
 #endif
 
 	/* Part 2 -- implementation details, non-ABI. */
+	struct pthread *prev, *next;
 	int tid;
 	int errno_val;
 	volatile int detach_state;

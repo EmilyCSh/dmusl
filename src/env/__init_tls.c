@@ -18,6 +18,9 @@ int __init_tp(void *p)
 {
 	pthread_t td = p;
 	td->self = td;
+#ifndef TLS_ABOVE_TP
+	td->self_tcb = td;
+#endif
 	int r = __set_thread_area(TP_ADJ(p));
 	if (r < 0) return -1;
 	if (!r) libc.can_do_threads = 1;
