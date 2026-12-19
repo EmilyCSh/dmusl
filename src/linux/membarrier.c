@@ -45,8 +45,9 @@ int __membarrier(int cmd, int flags)
 		};
 		memset(&sa.sa_mask, -1, sizeof sa.sa_mask);
 		if (!__libc_sigaction(SIGSYNCCALL, &sa, 0)) {
+			int pid = __syscall(SYS_getpid);
 			for (td=self->next; td!=self; td=td->next)
-				__syscall(SYS_tkill, td->tid, SIGSYNCCALL);
+				__syscall(SYS_tgkill, pid, td->tid, SIGSYNCCALL);
 			for (td=self->next; td!=self; td=td->next)
 				sem_wait(&barrier_sem);
 			r = 0;
