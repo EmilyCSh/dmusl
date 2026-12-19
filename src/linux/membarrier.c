@@ -21,6 +21,11 @@ static void bcast_barrier(int s)
 
 int __membarrier(int cmd, int flags)
 {
+	static volatile int registered;
+	if (cmd == MEMBARRIER_CMD_PRIVATE_EXPEDITED && !flags && !registered) {
+		__syscall(SYS_membarrier, MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED, 0);
+		a_store(&registered, 1);
+	}
 	int r = __syscall(SYS_membarrier, cmd, flags);
 	/* Emulate the private expedited command, which is needed by the
 	 * dynamic linker for installation of dynamic TLS, for older
