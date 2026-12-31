@@ -32,6 +32,8 @@ While upstream musl optimizes aggressively for minimal size and embedded environ
 - **BSD file tree traversal (`<fts.h>`)**: `fts_open()`, `fts_read()`, `fts_children()`, `fts_set()`, `fts_close()` (enabled by default; toggle with `--enable-fts` / `--disable-fts`).
 - **BSD random API (`<stdlib.h>`)**: `arc4random()`, `arc4random_buf()`, `arc4random_uniform()`, plus zero-byte read handling in `getentropy()`.
 - **C23 (`<string.h>`)**: `memset_explicit()`.
+- **POSIX.1-2024 (`<pthread.h>`)**: `pthread_cond_clockwait()`.
+- **Linux scheduling (`<sched.h>`)**: `sched_getscheduler()`, `sched_setscheduler()`, `sched_getparam()`, `sched_setparam()`.
 
 ### glibc Binary Compatibility Overlay (`gcompat`)
 - **`gcompat` overlay (`--with-gcompat`, enabled by default on supported architectures when both shared and static libraries are enabled)**:
@@ -89,7 +91,7 @@ git submodule update --init --recursive
 
 ### Configuring & Building
 
-**Default desktop build** (`mimalloc`, `mDNSResponder`, `libxcrypt`, `<error.h>`, `<fts.h>`):
+**Default desktop build** (`mimalloc`, `mDNSResponder`, `libxcrypt`, `gcompat`, `<error.h>`, `<fts.h>`):
 
 ```sh
 ./configure --prefix=/usr/local/dmusl
@@ -136,6 +138,6 @@ Version 1.2.6
 Dynamic Program Loader
 Usage: ./lib/libc.so [options] [--] pathname [args]
 Musl version 1.2.6
-DMusl version 0.0.1
+DMusl version 0.1.0
 License: MIT (musl, mimalloc), BSD-3-Clause (mDNSResponder), LGPL-2.1-or-later (libxcrypt)
 ```
